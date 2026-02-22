@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Gateway Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+
+        .header { background: #1e293b; padding: 20px 40px; border-bottom: 2px solid #3b82f6; }
+        .header h1 { font-size: 24px; color: #3b82f6; }
+        .header p { color: #94a3b8; font-size: 14px; margin-top: 4px; }
+
+        .container { max-width: 1200px; margin: 0 auto; padding: 30px 20px; }
+        h2 { color: #3b82f6; margin-bottom: 20px; font-size: 18px; }
+
+        /* --- Architecture Diagram --- */
+        .architecture { margin-bottom: 40px; }
+        .arch-diagram { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; padding: 20px; }
+        .arch-box { padding: 16px 24px; border-radius: 8px; text-align: center; min-width: 180px; transition: all 0.4s; }
+        .arch-client { background: #1e293b; border: 2px solid #a78bfa; }
+        .arch-gateway { background: #1e293b; border: 2px solid #3b82f6; }
+        .arch-service { background: #1e293b; border: 2px solid #10b981; }
+        .arch-box .label { font-weight: 600; font-size: 15px; }
+        .arch-box .port { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+        .arch-arrow { color: #475569; font-size: 22px; font-weight: bold; transition: color 0.4s; }
+        .services-col { display: flex; flex-direction: column; gap: 12px; }
+
+        /* Animation highlights */
+        .arch-box.active { box-shadow: 0 0 20px rgba(59,130,246,0.5); transform: scale(1.05); }
+        .arch-box.active-green { box-shadow: 0 0 20px rgba(16,185,129,0.5); transform: scale(1.05); }
+        .arch-arrow.active { color: #f59e0b; font-size: 26px; }
+
+        /* --- Health Status --- */
+        .health-section { margin-bottom: 40px; }
+        .health-grid { display: flex; gap: 16px; flex-wrap: wrap; }
+        .health-card { background: #1e293b; border-radius: 8px; padding: 16px 24px; display: flex; align-items: center; gap: 12px; min-width: 200px; }
+        .health-dot { width: 12px; height: 12px; border-radius: 50%; transition: all 0.3s; }
+        .health-dot.healthy { background: #10b981; box-shadow: 0 0 8px #10b981; }
+        .health-dot.unhealthy { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+        .health-dot.checking { background: #f59e0b; }
+        .health-info .name { font-weight: 600; font-size: 14px; }
+        .health-info .url { font-size: 12px; color: #64748b; }
+
+        /* --- Route Tester --- */
+        .tester { margin-bottom: 40px; }
+        .routes-grid { display: flex; flex-direction: column; gap: 16px; }
+        .route-card { background: #1e293b; border-radius: 8px; padding: 20px; border-left: 4px solid #3b82f6; }
+        .route-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .route-info { flex: 1; }
+        .route-method { display: inline-block; background: #22c55e; color: #0f172a; font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 4px; margin-right: 8px; }
+        .route-path { font-family: 'Consolas', monospace; font-size: 14px; }
+        .route-desc { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+        .btn-test { background: #3b82f6; color: white; border: none; padding: 10px 24px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: background 0.2s; }
+        .btn-test:hover { background: #2563eb; }
+        .btn-test:disabled { background: #475569; cursor: not-allowed; }
+
+        /* --- Steps Panel (the didactic part) --- */
+        .steps-panel { margin-top: 16px; display: none; }
+        .steps-panel.visible { display: block; }
+        .step { display: flex; gap: 12px; padding: 10px 14px; border-radius: 6px; margin-bottom: 6px; opacity: 0; transform: translateX(-10px); transition: all 0.4s ease; font-size: 13px; align-items: flex-start; }
+        .step.show { opacity: 1; transform: translateX(0); }
+        .step-number { background: #3b82f6; color: white; min-width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex-shrink: 0; }
+        .step-content { flex: 1; }
+        .step-title { font-weight: 600; color: #e2e8f0; }
+        .step-detail { color: #94a3b8; font-family: 'Consolas', monospace; font-size: 12px; margin-top: 4px; background: #0f172a; padding: 6px 10px; border-radius: 4px; }
+        .step-config { color: #f59e0b; }
+        .step-url { color: #a78bfa; }
+        .step-transform { color: #10b981; }
+        .step-response { color: #38bdf8; }
+
+        .step.step-request { background: rgba(167,139,250,0.1); border-left: 3px solid #a78bfa; }
+        .step.step-match { background: rgba(59,130,246,0.1); border-left: 3px solid #3b82f6; }
+        .step.step-rewrite { background: rgba(245,158,11,0.1); border-left: 3px solid #f59e0b; }
+        .step.step-forward { background: rgba(16,185,129,0.1); border-left: 3px solid #10b981; }
+        .step.step-process { background: rgba(16,185,129,0.1); border-left: 3px solid #10b981; }
+        .step.step-return { background: rgba(56,189,248,0.1); border-left: 3px solid #38bdf8; }
+
+        /* --- Response Body --- */
+        .response-result { margin-top: 12px; }
+        .response-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+        .response-status { font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 4px; }
+        .response-status.ok { background: #064e3b; color: #10b981; }
+        .response-status.error { background: #7f1d1d; color: #ef4444; }
+        .response-time { font-size: 12px; color: #94a3b8; }
+        .response-body { background: #0c0a09; border: 1px solid #1e293b; border-radius: 6px; padding: 16px; font-family: 'Consolas', monospace; font-size: 13px; max-height: 250px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; color: #a5f3fc; }
+
+        /* --- Swagger Links --- */
+        .swagger-section { margin-bottom: 40px; }
+        .swagger-links { display: flex; gap: 16px; flex-wrap: wrap; }
+        .swagger-link { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 16px 24px; text-decoration: none; color: #e2e8f0; transition: border-color 0.2s; display: block; }
+        .swagger-link:hover { border-color: #3b82f6; }
+        .swagger-link .svc-name { font-weight: 600; font-size: 15px; }
+        .swagger-link .svc-url { font-size: 12px; color: #3b82f6; margin-top: 4px; font-family: 'Consolas', monospace; }
+
+        /* --- Info Box --- */
+        .info-box { background: #172554; border: 1px solid #1e40af; border-radius: 8px; padding: 16px 20px; margin-bottom: 30px; font-size: 14px; line-height: 1.6; }
+        .info-box strong { color: #60a5fa; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>API Gateway Dashboard</h1>
+        <p>Lab Microservicios - Aprende como funciona un API Gateway con YARP</p>
+    </div>
+
+    <div class="container">
+
+        <!-- Explanation -->
+        <div class="info-box">
+            <strong>Que es un API Gateway?</strong> Es un unico punto de entrada para todos tus microservicios.
+            El cliente (tu browser) solo conoce el puerto <strong>:5000</strong>.
+            El Gateway recibe la peticion, analiza la URL, y la redirige al microservicio correcto
+            (<strong>Catalogo :5010</strong> o <strong>Pedidos :5020</strong>).
+            El cliente nunca sabe que hay multiples servicios detras.
+            <br><br>
+            Presiona <strong>"Enviar"</strong> en cada ruta y observa el proceso paso a paso.
+        </div>
+
+        <!-- Architecture Diagram -->
+        <div class="architecture">
+            <h2>Arquitectura</h2>
+            <div class="arch-diagram">
+                <div class="arch-box arch-client" id="arch-client">
+                    <div class="label">Tu Browser</div>
+                    <div class="port">Cliente</div>
+                </div>
+                <div class="arch-arrow" id="arrow-1">--&gt;</div>
+                <div class="arch-box arch-gateway" id="arch-gateway">
+                    <div class="label">API Gateway (YARP)</div>
+                    <div class="port">localhost:5000</div>
+                </div>
+                <div class="arch-arrow" id="arrow-2">--&gt;</div>
+                <div class="services-col">
+                    <div class="arch-box arch-service" id="arch-catalogo">
+                        <div class="label">Catalogo.Api</div>
+                        <div class="port">localhost:5010</div>
+                    </div>
+                    <div class="arch-box arch-service" id="arch-pedidos">
+                        <div class="label">Pedidos.Api</div>
+                        <div class="port">localhost:5020</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Health Status -->
+        <div class="health-section">
+            <h2>Estado de Servicios (se verifica cada 15s)</h2>
+            <div class="health-grid">
+                <div class="health-card">
+                    <div class="health-dot checking" id="health-gateway"></div>
+                    <div class="health-info">
+                        <div class="name">API Gateway</div>
+                        <div class="url">localhost:5000</div>
+                    </div>
+                </div>
+                <div class="health-card">
+                    <div class="health-dot checking" id="health-catalogo"></div>
+                    <div class="health-info">
+                        <div class="name">Catalogo.Api</div>
+                        <div class="url">localhost:5010</div>
+                    </div>
+                </div>
+                <div class="health-card">
+                    <div class="health-dot checking" id="health-pedidos"></div>
+                    <div class="health-info">
+                        <div class="name">Pedidos.Api</div>
+                        <div class="url">localhost:5020</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Route Tester -->
+        <div class="tester">
+            <h2>Probar Rutas del Gateway (paso a paso)</h2>
+            <div class="routes-grid">
+
+                <!-- GET Productos -->
+                <div class="route-card">
+                    <div class="route-header">
+                        <div class="route-info">
+                            <span class="route-method">GET</span>
+                            <span class="route-path">/api/catalogo/v1/productos</span>
+                            <div class="route-desc">Obtener todos los productos a traves del Gateway</div>
+                        </div>
+                        <button class="btn-test" onclick="testRouteAnimated(this, {
+                            path: '/api/catalogo/v1/productos',
+                            panelId: 'panel-1',
+                            matchRule: '/api/catalogo/{version}/productos',
+                            clusterId: 'catalogo-cluster',
+                            clusterAddr: 'http://localhost:5010',
+                            transformFrom: '/api/catalogo/v1/productos',
+                            transformTo: '/api/v1/productos',
+                            targetService: 'Catalogo.Api :5010',
+                            archTarget: 'arch-catalogo'
+                        })">Enviar</button>
+                    </div>
+                    <div class="steps-panel" id="panel-1"></div>
+                </div>
+
+                <!-- GET Producto por ID -->
+                <div class="route-card">
+                    <div class="route-header">
+                        <div class="route-info">
+                            <span class="route-method">GET</span>
+                            <span class="route-path">/api/catalogo/v1/productos/1</span>
+                            <div class="route-desc">Obtener un producto especifico (ID=1) a traves del Gateway</div>
+                        </div>
+                        <button class="btn-test" onclick="testRouteAnimated(this, {
+                            path: '/api/catalogo/v1/productos/1',
+                            panelId: 'panel-2',
+                            matchRule: '/api/catalogo/{version}/productos/{**remainder}',
+                            clusterId: 'catalogo-cluster',
+                            clusterAddr: 'http://localhost:5010',
+                            transformFrom: '/api/catalogo/v1/productos/1',
+                            transformTo: '/api/v1/productos/1',
+                            targetService: 'Catalogo.Api :5010',
+                            archTarget: 'arch-catalogo'
+                        })">Enviar</button>
+                    </div>
+                    <div class="steps-panel" id="panel-2"></div>
+                </div>
+
+                <!-- GET Pedidos -->
+                <div class="route-card">
+                    <div class="route-header">
+                        <div class="route-info">
+                            <span class="route-method">GET</span>
+                            <span class="route-path">/api/pedidos/v1/pedidos</span>
+                            <div class="route-desc">Obtener todos los pedidos a traves del Gateway</div>
+                        </div>
+                        <button class="btn-test" onclick="testRouteAnimated(this, {
+                            path: '/api/pedidos/v1/pedidos',
+                            panelId: 'panel-3',
+                            matchRule: '/api/pedidos/{version}/pedidos',
+                            clusterId: 'pedidos-cluster',
+                            clusterAddr: 'http://localhost:5020',
+                            transformFrom: '/api/pedidos/v1/pedidos',
+                            transformTo: '/api/v1/pedidos',
+                            targetService: 'Pedidos.Api :5020',
+                            archTarget: 'arch-pedidos'
+                        })">Enviar</button>
+                    </div>
+                    <div class="steps-panel" id="panel-3"></div>
+                </div>
+
+                <!-- GET Pedido por ID -->
+                <div class="route-card">
+                    <div class="route-header">
+                        <div class="route-info">
+                            <span class="route-method">GET</span>
+                            <span class="route-path">/api/pedidos/v1/pedidos/1</span>
+                            <div class="route-desc">Obtener un pedido especifico (ID=1) a traves del Gateway</div>
+                        </div>
+                        <button class="btn-test" onclick="testRouteAnimated(this, {
+                            path: '/api/pedidos/v1/pedidos/1',
+                            panelId: 'panel-4',
+                            matchRule: '/api/pedidos/{version}/pedidos/{**remainder}',
+                            clusterId: 'pedidos-cluster',
+                            clusterAddr: 'http://localhost:5020',
+                            transformFrom: '/api/pedidos/v1/pedidos/1',
+                            transformTo: '/api/v1/pedidos/1',
+                            targetService: 'Pedidos.Api :5020',
+                            archTarget: 'arch-pedidos'
+                        })">Enviar</button>
+                    </div>
+                    <div class="steps-panel" id="panel-4"></div>
+                </div>
+
+                <!-- POST Crear Pedido -->
+                <div class="route-card" style="border-left-color: #f59e0b;">
+                    <div class="route-header">
+                        <div class="route-info">
+                            <span class="route-method" style="background: #f59e0b;">POST</span>
+                            <span class="route-path">/api/pedidos/v1/pedidos</span>
+                            <div class="route-desc">Crear un pedido nuevo. Pedidos.Api llama internamente a Catalogo.Api para validar el producto.</div>
+                        </div>
+                        <button class="btn-test" style="background: #f59e0b;" onclick="testPostAnimated(this)">Enviar POST</button>
+                    </div>
+                    <div style="margin-top: 8px; font-size: 13px; color: #94a3b8;">
+                        Body: <code style="color: #a5f3fc;">{ "idProducto": 1, "cantidad": 3 }</code>
+                    </div>
+                    <div class="steps-panel" id="panel-post"></div>
+                </div>
+
+                <!-- Health -->
+                <div class="route-card" style="border-left-color: #10b981;">
+                    <div class="route-header">
+                        <div class="route-info">
+                            <span class="route-method" style="background: #10b981;">GET</span>
+                            <span class="route-path">/health</span>
+                            <div class="route-desc">Health check del Gateway. Verifica que los microservicios esten vivos.</div>
+                        </div>
+                        <button class="btn-test" style="background: #10b981;" onclick="testRouteAnimated(this, {
+                            path: '/health',
+                            panelId: 'panel-health',
+                            isHealth: true
+                        })">Enviar</button>
+                    </div>
+                    <div class="steps-panel" id="panel-health"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Swagger Links -->
+        <div class="swagger-section">
+            <h2>Swagger UI (Documentacion Interactiva de cada Microservicio)</h2>
+            <div class="info-box" style="margin-bottom: 16px;">
+                Swagger te permite explorar los endpoints de cada microservicio <strong>directamente</strong>,
+                sin pasar por el Gateway. Util para ver que ofrece cada servicio de forma individual.
+            </div>
+            <div class="swagger-links">
+                <a class="swagger-link" href="http://localhost:5010/swagger" target="_blank">
+                    <div class="svc-name">Catalogo.Api</div>
+                    <div class="svc-url">http://localhost:5010/swagger</div>
+                </a>
+                <a class="swagger-link" href="http://localhost:5020/swagger" target="_blank">
+                    <div class="svc-name">Pedidos.Api</div>
+                    <div class="svc-url">http://localhost:5020/swagger</div>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Health Checks ---
+        async function checkHealth() {
+            const checks = [
+                { id: 'health-gateway', url: '/health' },
+                { id: 'health-catalogo', url: 'http://localhost:5010/health' },
+                { id: 'health-pedidos', url: 'http://localhost:5020/health' }
+            ];
+            for (const check of checks) {
+                const dot = document.getElementById(check.id);
+                try {
+                    const res = await fetch(check.url, { signal: AbortSignal.timeout(3000) });
+                    dot.className = res.ok ? 'health-dot healthy' : 'health-dot unhealthy';
+                } catch {
+                    dot.className = 'health-dot unhealthy';
+                }
+            }
+        }
+        checkHealth();
+        setInterval(checkHealth, 15000);
+
+        // --- Architecture animation helpers ---
+        function clearArchAnimation() {
+            document.querySelectorAll('.arch-box').forEach(el => el.classList.remove('active', 'active-green'));
+            document.querySelectorAll('.arch-arrow').forEach(el => el.classList.remove('active'));
+        }
+
+        function animateArch(step, archTarget) {
+            clearArchAnimation();
+            if (step === 'request') {
+                document.getElementById('arch-client').classList.add('active');
+                document.getElementById('arrow-1').classList.add('active');
+            } else if (step === 'gateway') {
+                document.getElementById('arch-gateway').classList.add('active');
+            } else if (step === 'forward') {
+                document.getElementById('arch-gateway').classList.add('active');
+                document.getElementById('arrow-2').classList.add('active');
+                if (archTarget) document.getElementById(archTarget).classList.add('active-green');
+            } else if (step === 'process') {
+                if (archTarget) document.getElementById(archTarget).classList.add('active-green');
+            } else if (step === 'return') {
+                document.getElementById('arch-client').classList.add('active');
+                document.getElementById('arrow-1').classList.add('active');
+                document.getElementById('arch-gateway').classList.add('active');
+            }
+        }
+
+        // --- Animated step-by-step route test ---
+        function showStep(panel, stepNum, cssClass, title, detail, delay) {
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    const step = document.createElement('div');
+                    step.className = `step ${cssClass}`;
+                    step.innerHTML = `
+                        <div class="step-number">${stepNum}</div>
+                        <div class="step-content">
+                            <div class="step-title">${title}</div>
+                            ${detail ? `<div class="step-detail">${detail}</div>` : ''}
+                        </div>`;
+                    panel.appendChild(step);
+                    requestAnimationFrame(() => step.classList.add('show'));
+                    resolve();
+                }, delay);
+            });
+        }
+
+        async function testRouteAnimated(btn, cfg) {
+            btn.disabled = true;
+            const panel = document.getElementById(cfg.panelId);
+            panel.innerHTML = '';
+            panel.className = 'steps-panel visible';
+
+            if (cfg.isHealth) {
+                await showStep(panel, 1, 'step-request', 'Tu browser envia la peticion',
+                    `GET http://localhost:5000/health`, 0);
+                animateArch('request', null);
+
+                await showStep(panel, 2, 'step-match', 'El Gateway procesa el /health directamente',
+                    `Este endpoint NO se redirige a ningun microservicio.\nEl Gateway mismo verifica si Catalogo.Api y Pedidos.Api estan vivos.`, 600);
+                animateArch('gateway', null);
+
+                const start = performance.now();
+                try {
+                    const res = await fetch('/health');
+                    const time = Math.round(performance.now() - start);
+                    const text = await res.text();
+                    await showStep(panel, 3, 'step-return', `Respuesta: ${text}`,
+                        `Status: ${res.status} | Tiempo: ${time}ms\nSi dice "Healthy" significa que TODOS los microservicios estan corriendo.`, 600);
+                } catch (err) {
+                    await showStep(panel, 3, 'step-return', 'Error en la peticion', err.message, 600);
+                }
+                clearArchAnimation();
+                btn.disabled = false;
+                return;
+            }
+
+            // Step 1: Browser sends request
+            await showStep(panel, 1, 'step-request', 'Tu browser envia la peticion al Gateway',
+                `<span class="step-url">GET http://localhost:5000${cfg.path}</span>\nTu browser solo conoce el puerto 5000. No sabe que existen otros servicios.`, 0);
+            animateArch('request', cfg.archTarget);
+
+            // Step 2: Gateway matches the route
+            await showStep(panel, 2, 'step-match', 'El Gateway busca una ruta que coincida en appsettings.json',
+                `<span class="step-config">Match.Path: "${cfg.matchRule}"</span>\nLa URL "${cfg.path}" coincide con esta regla.\nSe asigna al cluster: <span class="step-config">"${cfg.clusterId}"</span>`, 800);
+            animateArch('gateway', cfg.archTarget);
+
+            // Step 3: Gateway rewrites the URL
+            await showStep(panel, 3, 'step-rewrite', 'El Gateway REESCRIBE la URL (Transform)',
+                `<span class="step-url">${cfg.transformFrom}</span>  -->  <span class="step-transform">${cfg.transformTo}</span>\nLe quita "/catalogo" o "/pedidos" porque el microservicio no sabe que existe un gateway.`, 800);
+
+            // Step 4: Gateway forwards to microservice
+            await showStep(panel, 4, 'step-forward', `El Gateway reenvia la peticion a ${cfg.targetService}`,
+                `Cluster "${cfg.clusterId}" apunta a: <span class="step-transform">${cfg.clusterAddr}</span>\nPeticion real: <span class="step-transform">GET ${cfg.clusterAddr}${cfg.transformTo}</span>`, 800);
+            animateArch('forward', cfg.archTarget);
+
+            // Step 5: Actually make the request
+            const start = performance.now();
+            try {
+                const res = await fetch(cfg.path);
+                const time = Math.round(performance.now() - start);
+                const text = await res.text();
+                let body;
+                try { body = JSON.stringify(JSON.parse(text), null, 2); } catch { body = text; }
+
+                await showStep(panel, 5, 'step-process', `${cfg.targetService} procesa la peticion y responde`,
+                    `El microservicio busca los datos en memoria (ConcurrentDictionary)\ny devuelve el JSON al Gateway.`, 800);
+                animateArch('process', cfg.archTarget);
+
+                await showStep(panel, 6, 'step-return',
+                    `El Gateway devuelve la respuesta a tu browser (${res.status} - ${time}ms)`,
+                    `Tu browser recibe el JSON como si viniera del Gateway.\nNunca supo que hablo con ${cfg.targetService}.`, 800);
+                animateArch('return', cfg.archTarget);
+
+                // Show JSON response
+                const resultDiv = document.createElement('div');
+                resultDiv.className = 'response-result';
+                resultDiv.innerHTML = `
+                    <div class="response-bar">
+                        <span class="response-status ${res.ok ? 'ok' : 'error'}">${res.status}</span>
+                        <span class="response-time">${time}ms</span>
+                    </div>
+                    <div class="response-body">${escapeHtml(body)}</div>`;
+                panel.appendChild(resultDiv);
+            } catch (err) {
+                await showStep(panel, 5, 'step-return', 'Error en la peticion', err.message, 600);
+            }
+
+            setTimeout(clearArchAnimation, 2000);
+            btn.disabled = false;
+        }
+
+        // --- POST with extra steps ---
+        async function testPostAnimated(btn) {
+            btn.disabled = true;
+            const panel = document.getElementById('panel-post');
+            panel.innerHTML = '';
+            panel.className = 'steps-panel visible';
+
+            await showStep(panel, 1, 'step-request', 'Tu browser envia un POST al Gateway',
+                `<span class="step-url">POST http://localhost:5000/api/pedidos/v1/pedidos</span>\nBody: { "idProducto": 1, "cantidad": 3 }`, 0);
+            animateArch('request', 'arch-pedidos');
+
+            await showStep(panel, 2, 'step-match', 'El Gateway busca la ruta en appsettings.json',
+                `<span class="step-config">Match: "/api/pedidos/{version}/pedidos"</span> --> cluster: <span class="step-config">"pedidos-cluster"</span>`, 800);
+            animateArch('gateway', 'arch-pedidos');
+
+            await showStep(panel, 3, 'step-rewrite', 'Reescribe la URL',
+                `<span class="step-url">/api/pedidos/v1/pedidos</span>  -->  <span class="step-transform">/api/v1/pedidos</span>`, 800);
+
+            await showStep(panel, 4, 'step-forward', 'Reenvia a Pedidos.Api :5020',
+                `<span class="step-transform">POST http://localhost:5020/api/v1/pedidos</span>`, 800);
+            animateArch('forward', 'arch-pedidos');
+
+            await showStep(panel, 5, 'step-process', 'Pedidos.Api recibe el pedido y necesita validar el producto',
+                `Pedidos.Api piensa: "Me piden el producto ID=1, existe?"\nHace una llamada HTTP interna a Catalogo.Api :5010 para verificar.\n<span class="step-transform">GET http://localhost:5010/api/v1/productos/1</span>\nEsto es comunicacion entre microservicios (servicio a servicio).`, 800);
+
+            const start = performance.now();
+            try {
+                const res = await fetch('/api/pedidos/v1/pedidos', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ idProducto: 1, cantidad: 3 })
+                });
+                const time = Math.round(performance.now() - start);
+                const text = await res.text();
+                let body;
+                try { body = JSON.stringify(JSON.parse(text), null, 2); } catch { body = text; }
+
+                await showStep(panel, 6, 'step-return',
+                    `Catalogo.Api confirma que el producto existe. Pedidos.Api crea el pedido.`,
+                    `La respuesta viaja de vuelta: Catalogo -> Pedidos -> Gateway -> Tu browser\nTodo esto tu browser lo ve como UNA sola peticion al puerto 5000.`, 800);
+                animateArch('return', 'arch-pedidos');
+
+                const resultDiv = document.createElement('div');
+                resultDiv.className = 'response-result';
+                resultDiv.innerHTML = `
+                    <div class="response-bar">
+                        <span class="response-status ${res.ok ? 'ok' : 'error'}">${res.status}</span>
+                        <span class="response-time">${time}ms</span>
+                    </div>
+                    <div class="response-body">${escapeHtml(body)}</div>`;
+                panel.appendChild(resultDiv);
+            } catch (err) {
+                await showStep(panel, 6, 'step-return', 'Error', err.message, 600);
+            }
+
+            setTimeout(clearArchAnimation, 2000);
+            btn.disabled = false;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
